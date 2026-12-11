@@ -3,6 +3,8 @@
   --ink: #2b2b2b;
   --muted: #9a968f;
   --line: #d9d5cd;
+  --nav-w: 260px;     /* 左邊題目清單的寬度 */
+  --app-offset: 0px;  /* 題目清單固定在左邊時，內容往右讓出來的距離 */
 }
 
 * { box-sizing: border-box; }
@@ -18,12 +20,16 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-left: var(--app-offset);
   overflow-x: hidden;
   background: var(--bg);
   color: var(--ink);
   font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   letter-spacing: 0.06em;
   transition: background-color 1.2s ease, color 1.2s ease;
+}
+body.nav-ready {
+  transition: background-color 1.2s ease, color 1.2s ease, padding-left 0.35s ease;
 }
 
 /* 結果畫面的氛圍 */
@@ -123,7 +129,14 @@ body.void {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.btn:hover,
+/* 手機沒有滑鼠，hover 會卡住，所以只在有滑鼠的裝置上用 */
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+}
 .btn:focus-visible {
   background: var(--ink);
   color: var(--bg);
@@ -299,6 +312,7 @@ body.void {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-left: var(--app-offset); /* 和原本的畫面對齊 */
   pointer-events: none;
   will-change: transform;
 }
@@ -381,6 +395,236 @@ body.void {
   to   { opacity: 1; transform: none; }
 }
 
+/* ---------- 左邊的題目清單 ---------- */
+
+.nav-toggle {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 27;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color 1.2s ease, border-color 0.25s;
+  -webkit-tap-highlight-color: transparent;
+}
+.nav-toggle span {
+  display: block;
+  width: 16px;
+  height: 1.5px;
+  background: var(--ink);
+  border-radius: 1px;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+body.nav-open .nav-toggle span:nth-child(1) { transform: translateY(5.5px) rotate(45deg); }
+body.nav-open .nav-toggle span:nth-child(2) { opacity: 0; }
+body.nav-open .nav-toggle span:nth-child(3) { transform: translateY(-5.5px) rotate(-45deg); }
+.nav-toggle:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
+
+.nav {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  width: var(--nav-w);
+  padding: 68px 0 calc(12px + env(safe-area-inset-bottom));
+  text-align: left;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: background-color 1.2s ease, border-color 1.2s ease;
+}
+body.nav-ready .nav {
+  transition: transform 0.35s ease, visibility 0.35s, background-color 1.2s ease, border-color 1.2s ease;
+}
+body.nav-open .nav {
+  transform: none;
+  visibility: visible;
+}
+
+.nav-head {
+  padding: 0 24px 14px;
+}
+.nav-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  color: var(--muted);
+}
+.nav-progress {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.nav-list {
+  flex: 1;
+  margin: 0;
+  padding: 0 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px; /* 手指好點 */
+  margin: 2px 0;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .nav-item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+}
+.nav-item:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
+}
+
+.nav-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  letter-spacing: 0;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+}
+.nav-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* 太長的題目用 ... 刪節 */
+}
+.nav-mark {
+  flex: none;
+  width: 1em;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 還沒看過的：深色、外框圓圈，看起來比較「新」 */
+/* 看過的：淡色、實心圓圈加勾勾 */
+.nav-item.seen { color: var(--muted); }
+.nav-item.seen .nav-num {
+  color: var(--bg);
+  background: var(--muted);
+  border-color: var(--muted);
+}
+
+/* 找到的隱藏題，縮排在主題目底下 */
+.nav-item.secret { padding-left: 30px; }
+.nav-item.secret .nav-num { border-style: dashed; }
+.nav-item.secret.seen .nav-num { border-style: solid; }
+
+/* 現在這一題 */
+.nav-item.current {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.nav-item.current .nav-text { font-weight: 600; }
+
+.nav-reset {
+  align-self: flex-start;
+  margin: 10px 22px 0;
+  padding: 6px 2px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.nav-backdrop { display: none; }
+
+/* 寬螢幕：側欄固定在左邊，內容往右讓位 */
+@media (min-width: 900px) {
+  body.nav-open { --app-offset: var(--nav-w); }
+}
+
+/* 窄螢幕（手機、平板直向）：從左邊滑出來的抽屜，蓋在內容上面 */
+@media (max-width: 899px) {
+  .nav {
+    width: min(84vw, 320px);
+    padding-top: calc(68px + env(safe-area-inset-top));
+  }
+  body.nav-open .nav { box-shadow: 0 0 40px rgba(0, 0, 0, 0.18); }
+  .nav-toggle {
+    top: calc(12px + env(safe-area-inset-top));
+    left: calc(12px + env(safe-area-inset-left));
+  }
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 24;
+    background: rgba(0, 0, 0, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+  }
+  body.nav-open .nav-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ---------- 手機 ---------- */
+
+@media (max-width: 600px) {
+  #app,
+  .app-clone {
+    /* 上面留位置給左上角的清單按鈕 */
+    padding: 72px 18px 48px;
+  }
+  .label { margin-bottom: 20px; }
+  .intro { margin-bottom: 36px; }
+  .question { margin-bottom: 40px; }
+  .message { margin-bottom: 44px; }
+  .btn {
+    margin: 6px 7px;
+    padding: 11px 26px;
+  }
+  .toast {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .screen, .message, .after, .toast { animation-duration: 0.01s; animation-delay: 0s; }
+  body.nav-ready, body.nav-ready .nav, .nav-backdrop { transition-duration: 0.01s; }
 }

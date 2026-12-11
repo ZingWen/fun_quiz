@@ -38,11 +38,13 @@
     start.addEventListener('click', () => showQuestion(quiz.start));
     screen.append(start);
     show(screen);
+    nav.visit(null);
   }
 
   function showQuestion(id) {
     const q = quiz.questions[id];
     if (!q) return showIntro();
+    nav.visit(id);
 
     const screen = el('section', 'screen');
     if (q.label) screen.append(el('p', 'label', q.label));
@@ -222,8 +224,9 @@
       const h = btn.offsetHeight;
       let x = r.left + r.width / 2 + Math.cos(angle) * (r.width / 2 + w / 2 + GAP) - w / 2;
       let y = r.top + r.height / 2 + Math.sin(angle) * (r.height / 2 + h / 2 + GAP) - h / 2;
-      // 不要跑出畫面
-      x = Math.min(Math.max(4, x), Math.max(4, window.innerWidth - w - 4));
+      // 不要跑出畫面（也不要跑到左邊的題目清單底下）
+      const minX = nav.leftEdge() + 4;
+      x = Math.min(Math.max(minX, x), Math.max(minX, window.innerWidth - w - 4));
       y = Math.min(Math.max(4, y), Math.max(4, window.innerHeight - h - 4));
       btn.style.transform = `translate(${x}px, ${y}px)`;
       frame = requestAnimationFrame(step);
@@ -485,7 +488,8 @@
     let last = 0;
 
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    const maxX = () => Math.max(0, window.innerWidth - w);
+    const minX = () => nav.leftEdge(); // 左邊的題目清單也算邊界
+    const maxX = () => Math.max(minX(), window.innerWidth - w);
     const maxY = () => Math.max(0, window.innerHeight - h);
     const place = () => {
       btn.style.left = `${x}px`;
@@ -507,12 +511,13 @@
       x += vx * dt;
       y += vy * dt;
 
+      const lx = minX();
       const mx = maxX();
       const my = maxY();
-      const hitSide = x <= 0 || x >= mx;
+      const hitSide = x <= lx || x >= mx;
       const hitTop = y <= 0;
       const hitFloor = y >= my;
-      x = clamp(x, 0, mx);
+      x = clamp(x, lx, mx);
       y = clamp(y, 0, my);
       place();
 
@@ -627,10 +632,11 @@
       const onMove = (ev) => {
         const rawX = ox + (ev.clientX - sx) * OVERSHOOT;
         const rawY = oy + (ev.clientY - sy) * OVERSHOOT;
+        const lx = minX();
         const mx = maxX();
         const my = maxY();
-        const touching = rawX <= 0 || rawX >= mx || rawY <= 0 || rawY >= my;
-        x = clamp(rawX, 0, mx);
+        const touching = rawX <= lx || rawX >= mx || rawY <= 0 || rawY >= my;
+        x = clamp(rawX, lx, mx);
         y = clamp(rawY, 0, my);
         place();
 
@@ -671,7 +677,7 @@
 
     const onResize = () => {
       if (mode !== 'resting') return;
-      x = clamp(x, 0, maxX());
+      x = clamp(x, minX(), maxX());
       y = maxY();
       place();
     };
@@ -697,7 +703,8 @@
       const baseLeft = rect.left - tx;
       const baseTop = rect.top - ty;
       const pad = 16;
-      const maxX = Math.max(pad, window.innerWidth - rect.width - pad);
+      const minX = nav.leftEdge() + pad; // 不要逃到左邊的題目清單底下
+      const maxX = Math.max(minX, window.innerWidth - rect.width - pad);
       const maxY = Math.max(pad, window.innerHeight - rect.height - pad);
       const minDist = Math.min(220, Math.min(window.innerWidth, window.innerHeight) * 0.3);
 
@@ -706,10 +713,10 @@
         .filter((b) => b !== btn)
         .map((b) => b.getBoundingClientRect());
 
-      let nx = pad;
+      let nx = minX;
       let ny = pad;
       for (let i = 0; i < 40; i++) {
-        nx = pad + Math.random() * (maxX - pad);
+        nx = minX + Math.random() * (maxX - minX);
         ny = pad + Math.random() * (maxY - pad);
         const cx = nx + rect.width / 2;
         const cy = ny + rect.height / 2;
@@ -827,6 +834,7 @@
     function randomSpot(btn) {
       const rect = btn.getBoundingClientRect();
       const pad = 16;
+      const minX = nav.leftEdge() + pad;
       const maxX = window.innerWidth - rect.width - pad;
       const maxY = window.innerHeight - rect.height - pad - 16; // 留位置給腳
       const others = [...container.children]
@@ -846,11 +854,11 @@
         const d = 140 + Math.random() * 220;
         const x = rect.left + Math.cos(angle) * d;
         const y = rect.top + Math.sin(angle) * d;
-        if (x < pad || x > maxX || y < pad || y > maxY) continue;
+        if (x < minX || x > maxX || y < pad || y > maxY) continue;
         if (!overlaps(x, y)) return [x, y];
       }
       return [
-        pad + Math.random() * Math.max(0, maxX - pad),
+        minX + Math.random() * Math.max(0, maxX - minX),
         pad + Math.random() * Math.max(0, maxY - pad),
       ];
     }
@@ -1118,6 +1126,155 @@
         sparks = [];
         ctx.globalCompositeOperation = 'source-over';
         ctx.clearRect(0, 0, W, H);
+      },
+    };
+  })();
+
+  /* ---------- 左邊的題目清單 ---------- */
+
+  // 列出每一題的題號和題目，看過的題目換個顏色，點了可以直接跳過去。
+  // 寬螢幕是固定在左邊、可以收起來的側欄；窄螢幕（手機）是從左邊滑出來的抽屜。
+  const nav = (() => {
+    const KEY_SEEN = 'little-living-test:seen';
+    const KEY_OPEN = 'little-living-test:nav-open';
+    const wide = window.matchMedia('(min-width: 900px)');
+
+    const load = (key, fallback) => {
+      try {
+        const v = localStorage.getItem(key);
+        return v == null ? fallback : JSON.parse(v);
+      } catch {
+        return fallback;
+      }
+    };
+    const save = (key, value) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {
+        /* 無痕模式之類存不了就算了 */
+      }
+    };
+
+    const seen = new Set(load(KEY_SEEN, []));
+    const entries = (quiz.menu || Object.keys(quiz.questions).map((id) => ({ id })))
+      .map((e) => (typeof e === 'string' ? { id: e } : e))
+      .filter((e) => quiz.questions[e.id]);
+    let current = null;
+    let open = false;
+
+    // 畫面元件
+    const toggle = el('button', 'nav-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', 'quiz-nav');
+    toggle.setAttribute('aria-label', '題目清單');
+    toggle.append(el('span'), el('span'), el('span'));
+
+    const panel = el('nav', 'nav');
+    panel.id = 'quiz-nav';
+    panel.setAttribute('aria-label', '題目清單');
+    const progress = el('p', 'nav-progress');
+    const head = el('div', 'nav-head');
+    head.append(el('p', 'nav-title', '題目清單'), progress);
+    const list = el('ol', 'nav-list');
+    const reset = el('button', 'nav-reset', '清除看過的紀錄');
+    reset.type = 'button';
+    panel.append(head, list, reset);
+
+    const backdrop = el('div', 'nav-backdrop');
+    document.body.append(backdrop, panel, toggle);
+
+    const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
+
+    function render() {
+      list.replaceChildren();
+      let total = 0;
+      let done = 0;
+      entries.forEach(({ id, secret }) => {
+        const q = quiz.questions[id];
+        const isSeen = seen.has(id);
+        if (!secret) {
+          total += 1;
+          if (isSeen) done += 1;
+        }
+        if (secret && !isSeen) return; // 隱藏題要自己找到才會出現
+
+        const num = (q.label || '').match(/\d+/);
+        const text = oneLine(q.text);
+        const item = el('button', 'nav-item');
+        item.type = 'button';
+        item.title = `${q.label ? `${q.label}：` : ''}${text}`;
+        item.setAttribute('aria-label', `${item.title}${isSeen ? '（看過了）' : ''}`);
+        if (secret) item.classList.add('secret');
+        if (isSeen) item.classList.add('seen');
+        if (id === current) {
+          item.classList.add('current');
+          item.setAttribute('aria-current', 'step');
+        }
+        item.append(
+          el('span', 'nav-num', secret ? '隱' : num ? num[0] : '·'),
+          el('span', 'nav-text', text),
+          el('span', 'nav-mark', isSeen ? '✓' : '')
+        );
+        item.addEventListener('click', () => {
+          if (!wide.matches) setOpen(false);
+          showQuestion(id);
+        });
+        const li = el('li');
+        li.append(item);
+        list.append(li);
+      });
+      progress.textContent = `看過 ${done} / ${total} 題`;
+    }
+
+    // 寬螢幕開關側欄時，內容會左右移動，讓逃跑、走路的按鈕重新定位
+    let relayout = 0;
+    function setOpen(value, remember) {
+      const changed = open !== value;
+      open = value;
+      document.body.classList.toggle('nav-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      panel.inert = !open;
+      if (remember && wide.matches) save(KEY_OPEN, open);
+      if (changed && wide.matches) {
+        clearTimeout(relayout);
+        relayout = setTimeout(() => window.dispatchEvent(new Event('resize')), 360);
+      }
+    }
+
+    toggle.addEventListener('click', () => setOpen(!open, true));
+    backdrop.addEventListener('click', () => setOpen(false));
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && open && !wide.matches) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+    wide.addEventListener('change', () => setOpen(wide.matches && load(KEY_OPEN, true)));
+    reset.addEventListener('click', () => {
+      if (!window.confirm('要清除看過的題目紀錄嗎？')) return;
+      seen.clear();
+      save(KEY_SEEN, []);
+      render();
+    });
+
+    setOpen(wide.matches && load(KEY_OPEN, true));
+    render();
+    // 第一次畫好之後才開啟動畫，不然一打開網頁側欄就會滑進來
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('nav-ready')));
+
+    return {
+      // 進到某一題（null 是首頁）
+      visit(id) {
+        current = id;
+        if (id && !seen.has(id)) {
+          seen.add(id);
+          save(KEY_SEEN, [...seen]);
+        }
+        render();
+      },
+      // 側欄固定在左邊時，畫面可用範圍的左邊界
+      leftEdge() {
+        return open && wide.matches ? panel.offsetWidth : 0;
       },
     };
   })();

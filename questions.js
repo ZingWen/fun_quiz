@@ -40,6 +40,8 @@
  *       { after: 次數, text: 提示文字, button: 按鈕文字, goto: '題目代號' }
  *   }
  *
+ * menu: 左邊題目清單的順序（見下方），新增題目時記得也加進去。
+ *
  * 範例：在第 1 題的「同意」加上 next: 'q2'，再新增一個 q2 題目，
  *       結果畫面就會出現「下一題」按鈕。
  */
@@ -48,6 +50,20 @@ window.QUIZ = {
   intro: '只需要一點點時間，\n憑直覺回答就好。',
   startButton: '開始回答',
   start: 'q1',
+
+  // 左邊題目清單的順序。secret: true 的題目要先自己找到（看過）才會出現在清單上。
+  // 沒列在這裡的題目（例如隱藏題中間的步驟）不會出現在清單。
+  menu: [
+    { id: 'q1' },
+    { id: 'hidden1', secret: true },
+    { id: 'q2' },
+    { id: 'q3' },
+    { id: 'hidden3', secret: true },
+    { id: 'q4' },
+    { id: 'hidden4', secret: true },
+    { id: 'q5' },
+    { id: 'hidden5', secret: true },
+  ],
 
   questions: {
     q1: {
